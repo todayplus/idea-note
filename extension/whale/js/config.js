@@ -7,7 +7,7 @@ export const APP_VERSION = '1.0.0';
 // Google Cloud 콘솔에서 만든 'OAuth 클라이언트 ID(웹 애플리케이션)'.
 // 비워 두면 앱의 ⚙ 설정에서 입력할 수도 있다(그 브라우저에만 저장됨).
 // 클라이언트 ID는 비밀번호가 아니라서 공개 저장소에 올려도 된다.
-export const GOOGLE_CLIENT_ID = '';
+export const GOOGLE_CLIENT_ID = '663433717117-7paa49nft9qjs00t61rfasiglmh0dkv1.apps.googleusercontent.com';
 
 // GitHub Pages 주소 (확장앱에서 '웹앱으로 열기'에 쓴다)
 export const WEB_APP_URL = 'https://todayplus.github.io/idea-note/';
