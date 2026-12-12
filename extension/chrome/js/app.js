@@ -19,6 +19,7 @@ import { kindOf, fmtSize, prepareImage, stamp, MAX_ATTACH } from './attach.js';
 import { canDictate, startDictation, dictationError, canRecord, startRecording, audioExt, openSketch } from './media.js';
 import { esc, relTime, fmtDateTime, toast, download, setupTooltips, ymd } from './ui.js';
 import { makeZip } from './zip.js';
+import { customCategories, mergeCategories, addCategory, removeCategory, applyCategoryColors } from './categories.js';
 
 const $ = (s) => document.querySelector(s);
 const el = {
@@ -41,6 +42,7 @@ const el = {
   attachBox: $('#attachBox'), attachList: $('#attachList'), attachCount: $('#attachCount'),
   linksBox: $('#linksBox'), linksList: $('#linksList'),
   viewer: $('#viewerDlg'), viewerName: $('#viewerName'), viewerBody: $('#viewerBody'),
+  catAdd: $('#catAdd'), catAddInput: $('#catAddInput'),
 };
 
 const state = {
@@ -56,6 +58,7 @@ const state = {
   edScores: { patent: 0, market: 0, feasibility: 0 },
   patentOpenedFor: null,
   titleBefore: '',
+  custom: [], // 직접 추가한 분류
 };
 let saveTimer = null;
 let syncTimer = null;
@@ -86,10 +89,40 @@ async function putNote(next) {
 const touch = (n, patch) => ({ ...n, ...patch, updated: nowIso(), dirty: true, rev: (n.rev || 0) + 1 });
 
 function allCategories(extra) {
-  const set = new Set(CATEGORIES);
-  for (const n of state.notes) set.add(n.category);
-  if (extra) set.add(extra);
-  return [...set];
+  return mergeCategories(state.custom, [...state.notes.map((n) => n.category), extra]);
+}
+
+async function loadCategories() {
+  state.custom = await customCategories();
+  applyCategoryColors(state.custom);
+}
+
+// ---------- 분류 추가(편집기 안에서) ----------
+const NEW_CAT = '__new__';
+
+function catOptions(selected) {
+  return allCategories(selected).map((c) => `<option value="${esc(c)}"${c === selected ? ' selected' : ''}>${esc(c)}</option>`).join('') +
+    `<option value="${NEW_CAT}">＋ 새 분류 추가…</option>`;
+}
+
+function showCatAdder(show) {
+  el.catAdd.hidden = !show;
+  el.cat.hidden = show;
+  if (show) { el.catAddInput.value = ''; el.catAddInput.focus(); }
+}
+
+async function confirmCatAdder() {
+  const name = await addCategory(el.catAddInput.value);
+  showCatAdder(false);
+  const n = current();
+  if (!name) { if (n) el.cat.value = n.category; return; }
+  await loadCategories();
+  el.cat.innerHTML = catOptions(name);
+  el.cat.value = name;
+  await saveNow();
+  renderFilters();
+  scheduleSync();
+  toast(`'${name}' 분류를 추가했습니다.`);
 }
 
 function countTags() {
@@ -608,7 +641,8 @@ function fillEditor(n) {
   setVal(el.body, n.body);
   if (document.activeElement !== el.tags) setVal(el.tags, n.tags.join(', '));
   setVal(el.source, n.source);
-  el.cat.innerHTML = allCategories(n.category).map((c) => `<option value="${esc(c)}"${c === n.category ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  if (document.activeElement !== el.catAddInput) showCatAdder(false);
+  el.cat.innerHTML = catOptions(n.category);
   el.status.innerHTML = STATUSES.map((s) => `<option value="${s}"${s === n.status ? ' selected' : ''}>${s}</option>`).join('');
   el.status.dataset.st = n.status;
   setPin(n.pinned);
@@ -646,7 +680,7 @@ function readEditor(n) {
     body: el.body.value,
     tags: normalizeTags(el.tags.value),
     source: el.source.value.trim(),
-    category: el.cat.value || n.category,
+    category: el.cat.value && el.cat.value !== NEW_CAT ? el.cat.value : n.category,
     status: el.status.value || n.status,
     pinned: el.pin.getAttribute('aria-pressed') === 'true',
     scores: { ...state.edScores },
@@ -753,6 +787,7 @@ async function deleteCurrent() {
 // ---------- 대시보드·연결 지도 ----------
 function renderDash() {
   renderDashboard(el.views.dashboard, saved(), {
+    categories: mergeCategories(state.custom),
     onOpen: (id) => go(`#/note/${encodeURIComponent(id)}`),
     onNew: () => newNote(),
     onSettings: openSettings,
@@ -848,6 +883,7 @@ async function runSync(interactive = false) {
   if (r.state === 'ok') {
     state.connectedBefore = true;
     await loadNotes();
+    await loadCategories();
     refreshAfterSync();
   } else if (interactive && r.message && (r.state === 'auth' || r.state === 'error')) {
     toast(r.message, 5000);
@@ -870,6 +906,7 @@ function refreshAfterSync() {
   if (state.view === 'graph') renderGraphView();
   renderPill();
   updateBell();
+  if (el.settings.open) renderCategorySettings();
 }
 
 function renderPill() {
@@ -929,6 +966,28 @@ function renderNotifySettings() {
 }
 
 // ---------- 설정 ----------
+function renderCategorySettings() {
+  $('#sCats').innerHTML =
+    CATEGORIES.map((c) => `<span class="cat-chip fixed" title="기본 분류"><span class="cat" data-cat="${esc(c)}"><i></i>${esc(c)}</span></span>`).join('') +
+    state.custom.map((c) => `<span class="cat-chip"><span class="cat" data-cat="${esc(c)}"><i></i>${esc(c)}</span><button type="button" data-remove-cat="${esc(c)}" aria-label="${esc(c)} 분류 지우기" title="분류 지우기">✕</button></span>`).join('');
+}
+
+async function addCategoryFromSettings() {
+  const input = $('#sCatInput');
+  const v = input.value;
+  if (!v.trim()) { input.focus(); return; }
+  const name = await addCategory(v);
+  input.value = '';
+  await loadCategories();
+  renderCategorySettings();
+  renderFilters();
+  if (state.view === 'dashboard') renderDash();
+  const n = current();
+  if (n) el.cat.innerHTML = catOptions(n.category);
+  scheduleSync();
+  toast(`'${name}' 분류를 추가했습니다.`);
+}
+
 async function openSettings() {
   await renderSettings();
   if (!el.settings.open) el.settings.showModal();
@@ -960,6 +1019,7 @@ async function renderSettings() {
   fa.hidden = !fid || !connected;
   if (fid) fa.href = `https://drive.google.com/drive/folders/${encodeURIComponent(fid)}`;
   renderNotifySettings();
+  renderCategorySettings();
 
   const value = isExt ? redirectUri() : location.origin;
   $('#sOAuthHint').innerHTML = (isExt
@@ -987,7 +1047,7 @@ const exportFields = (n) => ({
 
 function exportJson() {
   const notes = saved().map(exportFields);
-  const data = { app: 'idea-note', version: APP_VERSION, exported: nowIso(), count: notes.length, notes };
+  const data = { app: 'idea-note', version: APP_VERSION, exported: nowIso(), count: notes.length, categories: state.custom, notes };
   download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `아이디어노트_백업_${ymd()}.json`);
 }
 
@@ -1020,6 +1080,7 @@ async function importFiles(files) {
       if (/\.json$/i.test(f.name) || t.startsWith('{') || t.startsWith('[')) {
         const j = JSON.parse(text);
         items = Array.isArray(j) ? j : Array.isArray(j.notes) ? j.notes : [];
+        if (Array.isArray(j.categories)) for (const c of j.categories) await addCategory(c);
       } else {
         items = [fromMarkdown(text, titleFromFileName(f.name))];
       }
@@ -1044,6 +1105,7 @@ async function importFiles(files) {
     }
   }
   await loadNotes();
+  await loadCategories();
   refreshAfterSync();
   scheduleSync(500);
   toast(`가져오기: 새로 ${added}개 · 갱신 ${updated}개 · 건너뜀 ${skipped}개${failed ? ` · 읽지 못함 ${failed}개` : ''}`, 5000);
@@ -1125,8 +1187,31 @@ function bindEvents() {
     });
   }
   el.cat.addEventListener('change', async () => {
+    if (el.cat.value === NEW_CAT) { showCatAdder(true); return; }
     const n = await saveNow();
     if (n && n.category === '특허') el.patentBox.open = true;
+  });
+  $('#catAddOk').addEventListener('click', confirmCatAdder);
+  $('#catAddCancel').addEventListener('click', () => { showCatAdder(false); const n = current(); if (n) el.cat.value = n.category; });
+  el.catAddInput.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') { e.preventDefault(); confirmCatAdder(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('#catAddCancel').click(); }
+  });
+  $('#sCatAdd').addEventListener('click', addCategoryFromSettings);
+  $('#sCatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addCategoryFromSettings(); } });
+  $('#sCats').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-remove-cat]');
+    if (!b) return;
+    const name = b.dataset.removeCat;
+    const used = saved().filter((n) => n.category === name).length;
+    if (!confirm(`'${name}' 분류를 목록에서 지울까요?${used ? `\n이 분류로 적은 아이디어 ${used}개는 그대로 남고, 목록에도 계속 보입니다.` : ''}`)) return;
+    await removeCategory(name);
+    await loadCategories();
+    renderCategorySettings();
+    renderFilters();
+    if (state.view === 'dashboard') renderDash();
+    scheduleSync();
   });
   el.status.addEventListener('change', () => { el.status.dataset.st = el.status.value; saveNow(); });
   el.pin.addEventListener('click', () => { setPin(el.pin.getAttribute('aria-pressed') !== 'true'); saveNow(); });
@@ -1291,7 +1376,7 @@ function bindEvents() {
 
   // 다른 탭·확장앱 백그라운드에서 바뀐 것 반영
   bus.on(async (msg) => {
-    if (msg?.type === 'changed') { await loadNotes(); refreshAfterSync(); }
+    if (msg?.type === 'changed') { await loadNotes(); await loadCategories(); refreshAfterSync(); if (el.settings.open) renderCategorySettings(); }
     else if (msg?.type === 'status' && msg.status) {
       state.sync = msg.status;
       if (msg.status.state === 'ok') state.connectedBefore = true;
@@ -1322,6 +1407,7 @@ async function init() {
   setupTooltips();
   state.connectedBefore = await wasConnected();
   state.f.sort = (await kv.get('sort')) || 'updated';
+  await loadCategories();
   await loadNotes();
   renderFilters();
   bindEvents();

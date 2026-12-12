@@ -1,6 +1,6 @@
 // 확장앱 팝업: 빠른 메모 — 기기(확장앱 저장소)에 바로 저장하고, 백그라운드가 드라이브로 올린다.
 
-import { CATEGORIES } from './js/config.js';
+import { customCategories, mergeCategories, addCategory } from './js/categories.js';
 import { kv, bus } from './js/env.js';
 import { db } from './js/db.js';
 import { createNote, normalizeTags, storable } from './js/note.js';
@@ -86,9 +86,49 @@ function openApp(hash = '') {
 function saveDraft() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
-    const d = { title: $('#title').value, body: $('#body').value, tags: $('#tags').value, category: $('#category').value };
+    const sel = $('#category');
+    const d = { title: $('#title').value, body: $('#body').value, tags: $('#tags').value, category: sel.value === NEW_CAT ? sel.dataset.prev : sel.value };
     if (d.title || d.body || d.tags) kv.set('popupDraft', d); else kv.remove('popupDraft');
   }, 250);
+}
+
+// ---------- 분류 ----------
+const NEW_CAT = '__new__';
+
+async function fillCategories(selected) {
+  const sel = $('#category');
+  const list = mergeCategories(await customCategories(), [selected]);
+  sel.replaceChildren();
+  for (const c of list) {
+    const o = document.createElement('option');
+    o.value = c;
+    o.textContent = c;
+    o.selected = c === selected;
+    sel.append(o);
+  }
+  const add = document.createElement('option');
+  add.value = NEW_CAT;
+  add.textContent = '＋ 새 분류 추가…';
+  sel.append(add);
+  sel.dataset.prev = selected;
+}
+
+function showCatAdder(show) {
+  $('#catAdd').hidden = !show;
+  $('#category').hidden = show;
+  if (show) { $('#catAddInput').value = ''; $('#catAddInput').focus(); }
+}
+
+async function confirmCatAdder() {
+  const name = await addCategory($('#catAddInput').value);
+  showCatAdder(false);
+  const sel = $('#category');
+  if (!name) { sel.value = sel.dataset.prev || '기타'; return; }
+  await fillCategories(name);
+  await kv.set('lastCategory', name);
+  saveDraft();
+  msg(`'${name}' 분류를 추가했습니다.`, 'ok');
+  chrome.runtime.sendMessage({ type: 'sync' }).then(renderConn).catch(() => {});
 }
 
 async function save(e) {
@@ -106,7 +146,7 @@ async function save(e) {
   if (attach) body = [body, `출처: [${linkText(tab.title || tab.url)}](${linkUrl(tab.url)})`].filter(Boolean).join('\n\n');
   const n = createNote({
     title, body,
-    category: $('#category').value,
+    category: $('#category').value === NEW_CAT ? ($('#category').dataset.prev || '기타') : $('#category').value,
     tags: normalizeTags($('#tags').value),
     source: attach ? tab.url : '',
   });
@@ -124,21 +164,12 @@ async function save(e) {
 }
 
 async function init() {
-  const last = (await kv.get('lastCategory')) || '기타';
-  const sel = $('#category');
-  for (const c of CATEGORIES) {
-    const o = document.createElement('option');
-    o.value = c;
-    o.textContent = c;
-    o.selected = c === last;
-    sel.append(o);
-  }
   const d = await kv.get('popupDraft');
+  await fillCategories((d && d.category) || (await kv.get('lastCategory')) || '기타');
   if (d) {
     $('#title').value = d.title || '';
     $('#body').value = d.body || '';
     $('#tags').value = d.tags || '';
-    if (d.category && CATEGORIES.includes(d.category)) sel.value = d.category;
   }
   try { [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); } catch { tab = null; }
   if (tab && /^https?:/i.test(tab.url || '')) {
@@ -155,7 +186,19 @@ async function init() {
   $('#title').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); $('#body').focus(); }
   });
-  for (const id of ['title', 'body', 'tags', 'category']) $('#' + id).addEventListener('input', saveDraft);
+  for (const id of ['title', 'body', 'tags']) $('#' + id).addEventListener('input', saveDraft);
+  $('#category').addEventListener('change', (e) => {
+    if (e.target.value === NEW_CAT) { showCatAdder(true); return; }
+    e.target.dataset.prev = e.target.value;
+    saveDraft();
+  });
+  $('#catAddOk').addEventListener('click', confirmCatAdder);
+  $('#catAddCancel').addEventListener('click', () => { showCatAdder(false); $('#category').value = $('#category').dataset.prev || '기타'; });
+  $('#catAddInput').addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') { e.preventDefault(); confirmCatAdder(); }
+    else if (e.key === 'Escape') { e.preventDefault(); $('#catAddCancel').click(); }
+  });
   $('#open').addEventListener('click', () => openApp());
   $('#dueRow').addEventListener('click', () => openApp('#/review'));
   $('#panel').addEventListener('click', () => {
@@ -173,7 +216,7 @@ async function init() {
   });
   bus.on((m) => {
     if (m?.type === 'status') renderConn(m.status);
-    if (m?.type === 'changed') renderRecent();
+    if (m?.type === 'changed') { renderRecent(); if ($('#catAdd').hidden) fillCategories($('#category').dataset.prev || $('#category').value); }
   });
 
   renderConn((await kv.get('syncState')) || { state: (await getClientId()) ? 'auth' : 'no-client' });

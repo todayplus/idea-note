@@ -14,9 +14,14 @@
 
 <form id="f" autocomplete="off">
   <input id="title" placeholder="제목 (비우면 첫 줄)" maxlength="200" aria-label="제목">
-  <textarea id="body" rows="6" placeholder="떠오른 아이디어를 적어 두세요" aria-label="내용"></textarea>
+  <textarea id="body" rows="8" placeholder="떠오른 아이디어를 적어 두세요" aria-label="내용"></textarea>
   <div class="row">
     <select id="category" aria-label="분류"></select>
+    <span id="catAdd" class="cat-add" hidden>
+      <input id="catAddInput" placeholder="새 분류 이름" maxlength="20" aria-label="새 분류 이름">
+      <button type="button" id="catAddOk" class="primary">추가</button>
+      <button type="button" id="catAddCancel" class="ghost" aria-label="취소">✕</button>
+    </span>
     <input id="tags" placeholder="태그 (쉼표로 구분)" aria-label="태그">
   </div>
   <label id="attachRow" class="attach" hidden>

@@ -64,6 +64,11 @@
           <button type="button" class="icon-btn back" id="backBtn" aria-label="목록으로">←</button>
           <button type="button" class="icon-btn pin-btn" id="pinBtn" aria-pressed="false" title="맨 위에 고정">☆</button>
           <select id="eCategory" aria-label="분류"></select>
+          <span id="catAdd" class="cat-add" hidden>
+            <input id="catAddInput" placeholder="새 분류 이름" maxlength="20" aria-label="새 분류 이름">
+            <button type="button" id="catAddOk" class="btn sm primary">추가</button>
+            <button type="button" id="catAddCancel" class="icon-btn" aria-label="취소">✕</button>
+          </span>
           <select id="eStatus" aria-label="상태"></select>
           <span id="saveState" class="save-state" aria-live="polite"></span>
           <button type="button" class="icon-btn danger" id="delBtn" title="삭제" aria-label="삭제">
@@ -198,6 +203,16 @@
       <h3>PC 연동</h3>
       <p class="small">PC에 <a href="https://www.google.com/drive/download/" target="_blank" rel="noopener noreferrer">데스크톱용 Google Drive</a>를 설치하면 탐색기에서 <code>내 드라이브\아이디어노트</code> 폴더가 그대로 보입니다(보통 G: 드라이브). 메모장·옵시디언으로 고친 내용도 앱에 반영됩니다.</p>
       <p class="muted small">새 아이디어는 앱이나 확장앱에서 만들어 주세요. PC에서 새로 만든 파일은 앱의 권한 밖이라 앱에 보이지 않습니다.</p>
+    </section>
+
+    <section>
+      <h3>분류</h3>
+      <div id="sCats" class="cat-manage"></div>
+      <div class="cat-new">
+        <input id="sCatInput" placeholder="새 분류 이름 (예: 연구, 강의)" maxlength="20" aria-label="새 분류 이름">
+        <button type="button" id="sCatAdd" class="btn">추가</button>
+      </div>
+      <p class="muted small">추가한 분류는 드라이브에 함께 저장되어 다른 기기와 확장앱에도 보입니다. 분류를 지워도 그 분류로 적은 아이디어는 그대로입니다. 아이디어를 적을 때 분류 목록 맨 아래 '＋ 새 분류 추가'로도 만들 수 있습니다.</p>
     </section>
 
     <section>

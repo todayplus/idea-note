@@ -9,6 +9,7 @@
 //
 //  6. 첨부 파일은 아이디어를 올리기 직전에 먼저 올려, .md에 드라이브 파일 ID가 함께 적히게 한다.
 //  7. 지운 첨부·아이디어의 첨부 파일은 'trashQueue'에 모아 두었다가 드라이브 휴지통으로 옮긴다.
+//  8. 사용자가 추가한 분류 같은 설정은 '_아이디어노트설정.json' 한 파일로 맞춘다. 양쪽에서 바꿨으면 분류를 합친다.
 //
 // store: { all, get, put, putMany, remove }   drive: js/drive.js   kv: { get, set }
 // attachments: { upload(note, folderId) → { 첨부ID: 드라이브파일ID } } (선택)
@@ -16,6 +17,16 @@
 import { fromMarkdown, toMarkdown, fileName, newId, normalize, titleFromFileName } from './note.js';
 
 const newer = (a, b) => !b || Date.parse(a) > Date.parse(b);
+export const SETTINGS_FILE = '_아이디어노트설정.json';
+
+function parseSettings(text) {
+  try {
+    const j = JSON.parse(text);
+    return { categories: Array.isArray(j.categories) ? j.categories.filter((c) => typeof c === 'string' && c.trim()) : [] };
+  } catch {
+    return { categories: [] };
+  }
+}
 
 async function pool(items, size, fn) {
   let i = 0;
@@ -89,6 +100,40 @@ export function createSyncEngine({ store, drive, kv, folderName, attachments = n
     });
   }
 
+  // 설정 파일(추가한 분류) 맞추기 — 바뀐 것이 있으면 true
+  async function syncSettings(folderId) {
+    const local = (await kv.get('settings')) || null;
+    const remote = await drive.findFile(folderId, SETTINGS_FILE);
+    let base = local || { categories: [], rev: 0 };
+    let pulled = false;
+    if (remote && (!local || newer(remote.modifiedTime, local.remoteModified))) {
+      const r = parseSettings(await drive.download(remote.id));
+      if (local && local.dirty) {
+        // 양쪽에서 바뀜: 분류를 합친다(이 기기 순서를 앞에)
+        base = { ...local, categories: [...new Set([...local.categories, ...r.categories])] };
+      } else {
+        await kv.set('settings', { ...(local || {}), categories: r.categories, fileId: remote.id, remoteModified: remote.modifiedTime, dirty: false, rev: local?.rev || 0 });
+        return true;
+      }
+      pulled = true;
+    }
+    if (!base.dirty && !pulled) return false;
+    const content = JSON.stringify({ app: 'idea-note', categories: base.categories }, null, 2) + '\n';
+    let res = null;
+    if (remote) {
+      try { res = await drive.update(remote.id, SETTINGS_FILE, content, 'application/json'); } catch (e) { if (e.status !== 404) throw e; }
+    }
+    if (!res) res = await drive.create(folderId, SETTINGS_FILE, content, {}, 'application/json');
+    const cur = (await kv.get('settings')) || base;
+    const changedMeanwhile = (cur.rev || 0) !== (local?.rev || 0);
+    await kv.set('settings', {
+      ...cur,
+      categories: changedMeanwhile ? [...new Set([...cur.categories, ...base.categories])] : base.categories,
+      fileId: res.id, remoteModified: res.modifiedTime, dirty: changedMeanwhile,
+    });
+    return pulled;
+  }
+
   async function flushTrash() {
     const queue = (await kv.get('trashQueue')) || [];
     if (!queue.length) return 0;
@@ -101,7 +146,7 @@ export function createSyncEngine({ store, drive, kv, folderName, attachments = n
   }
 
   async function once() {
-    const stats = { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0 };
+    const stats = { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0, settings: 0 };
     const folder = await ensureFolder();
 
     if (folder.reset) {
@@ -188,6 +233,7 @@ export function createSyncEngine({ store, drive, kv, folderName, attachments = n
       await push(n, folder.id);
       stats.pushed++;
     }
+    stats.settings = (await syncSettings(folder.id)) ? 1 : 0;
     return stats;
   }
 
@@ -197,7 +243,7 @@ export function createSyncEngine({ store, drive, kv, folderName, attachments = n
   function run() {
     if (running) { again = true; return running; }
     running = (async () => {
-      const total = { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0 };
+      const total = { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0, settings: 0 };
       try {
         do {
           again = false;

@@ -36,6 +36,10 @@ function fakeDrive() {
         .map((f) => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime, appProperties: f.appProperties }));
     },
     async download(id) { return files.get(id).content; },
+    async findFile(parent, name) {
+      const f = [...files.values()].find((x) => !x.folder && x.parent === parent && x.name === name && !x.trashed);
+      return f ? { id: f.id, name: f.name, modifiedTime: f.modifiedTime } : null;
+    },
     async create(parent, name, content, appProperties) {
       const id = 'f' + ++seq;
       const f = { id, name, parent, content, appProperties, modifiedTime: tick() };
@@ -168,7 +172,7 @@ await test('B에서 고친 내용이 A로 온다(제목이 바뀌면 파일 이�
 });
 await test('변경이 없으면 아무것도 주고받지 않는다', async () => {
   const s = await A.sync();
-  assert.deepEqual(s, { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0 });
+  assert.deepEqual(s, { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0, settings: 0 });
 });
 await test('PC에서 메모장으로 고친 파일도 반영된다(수정 시각은 드라이브 기준)', async () => {
   const a = await A.store.get(idX);
@@ -378,6 +382,29 @@ await test('지운 첨부 파일은 대기열에 있다가 드라이브 휴지�
   assert.equal(s.trashed, 2);
   assert.ok(drive2.files.get(f.id).trashed);
   assert.deepEqual(await D.kv.get('trashQueue'), []);
+});
+
+await test('추가한 분류는 설정 파일로 다른 기기에 전해지고, 양쪽에서 추가하면 합쳐진다', async () => {
+  const drive3 = fakeDrive();
+  const P = device(drive3);
+  const Q = device(drive3);
+  await P.kv.set('settings', { categories: ['연구'], dirty: true, rev: 1 });
+  await P.sync();
+  const file = [...drive3.files.values()].find((f) => f.name === '_아이디어노트설정.json');
+  assert.ok(file && JSON.parse(file.content).categories.includes('연구'));
+  assert.equal((await P.kv.get('settings')).dirty, false);
+  const sq = await Q.sync();
+  assert.equal(sq.settings, 1);
+  assert.deepEqual((await Q.kv.get('settings')).categories, ['연구']);
+  // 양쪽에서 동시에 추가
+  await P.kv.set('settings', { ...(await P.kv.get('settings')), categories: ['연구', '강의'], dirty: true, rev: 2 });
+  await Q.kv.set('settings', { ...(await Q.kv.get('settings')), categories: ['연구', '투자'], dirty: true, rev: 2 });
+  await P.sync();
+  await Q.sync();
+  await P.sync();
+  assert.deepEqual([...(await Q.kv.get('settings')).categories].sort(), ['강의', '연구', '투자']);
+  assert.deepEqual([...(await P.kv.get('settings')).categories].sort(), ['강의', '연구', '투자']);
+  assert.equal((await P.sync()).settings, 0, '더 바뀐 것이 없으면 그대로');
 });
 
 console.log(`\n모두 통과: ${passed}개`);

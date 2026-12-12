@@ -15,11 +15,11 @@ export class DriveError extends Error {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const qs = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-function multipart(meta, content) {
+function multipart(meta, content, mime = 'text/markdown') {
   const b = 'idea' + Math.random().toString(36).slice(2) + Date.now().toString(36);
   const body =
     `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
-    `--${b}\r\nContent-Type: text/markdown; charset=UTF-8\r\n\r\n${content}\r\n` +
+    `--${b}\r\nContent-Type: ${mime}; charset=UTF-8\r\n\r\n${content}\r\n` +
     `--${b}--`;
   return { body, type: `multipart/related; boundary=${b}` };
 }
@@ -133,16 +133,28 @@ export function createDrive(getToken, fetchImpl = (...a) => globalThis.fetch(...
       return (await call(`${API}/files/${encodeURIComponent(id)}?alt=media`)).text();
     },
 
-    async create(folderId, name, content, appProperties = {}) {
-      const { body, type } = multipart({ name, parents: [folderId], mimeType: 'text/markdown', appProperties }, content);
+    // 폴더 안에서 이름으로 파일 하나 찾기(설정 파일용)
+    async findFile(folderId, name) {
+      const p = new URLSearchParams({
+        q: `'${qs(folderId)}' in parents and name='${qs(name)}' and trashed=false`,
+        fields: `files(${FIELDS})`,
+        orderBy: 'modifiedTime desc',
+        spaces: 'drive',
+      });
+      const j = await (await call(`${API}/files?${p}`)).json();
+      return (j.files && j.files[0]) || null;
+    },
+
+    async create(folderId, name, content, appProperties = {}, mime = 'text/markdown') {
+      const { body, type } = multipart({ name, parents: [folderId], mimeType: mime, appProperties }, content, mime);
       const res = await call(`${UPLOAD}?uploadType=multipart&fields=${FIELDS}`, {
         method: 'POST', headers: { 'Content-Type': type }, body,
       });
       return res.json();
     },
 
-    async update(id, name, content) {
-      const { body, type } = multipart({ name }, content);
+    async update(id, name, content, mime = 'text/markdown') {
+      const { body, type } = multipart({ name }, content, mime);
       const res = await call(`${UPLOAD}/${encodeURIComponent(id)}?uploadType=multipart&fields=${FIELDS}`, {
         method: 'PATCH', headers: { 'Content-Type': type }, body,
       });

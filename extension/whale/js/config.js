@@ -2,7 +2,7 @@
 
 // 앱 버전: 여기 한 곳만 바꾸고 `python3 extension/build.py`를 실행하면
 // 확장앱 manifest와 웹앱 오프라인 캐시(sw.js) 버전이 함께 맞춰진다.
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 // Google Cloud 콘솔에서 만든 'OAuth 클라이언트 ID(웹 애플리케이션)'.
 // 비워 두면 앱의 ⚙ 설정에서 입력할 수도 있다(그 브라우저에만 저장됨).
@@ -18,6 +18,7 @@ export const DRIVE_FOLDER_NAME = '아이디어노트';
 // drive.file: 이 앱이 만든 파일에만 접근하는 권한(구글 분류상 '비민감')
 export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
+// 기본 분류 — 앱의 ⚙ 설정이나 분류 목록의 '＋ 새 분류 추가'로 분류를 더 만들 수 있다.
 export const CATEGORIES = ['특허', '앱', '사업', '생활', '기타'];
 export const STATUSES = ['씨앗', '검토', '진행', '보류', '완료'];
 

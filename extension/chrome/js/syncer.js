@@ -105,7 +105,7 @@ export async function syncNow({ interactive = false } = {}) {
   report({ state: 'syncing' });
   try {
     const stats = await engine.run();
-    if (stats.pulled || stats.pushed || stats.removed || stats.conflicts) bus.post({ type: 'changed' });
+    if (stats.pulled || stats.pushed || stats.removed || stats.conflicts || stats.settings) bus.post({ type: 'changed' });
     return report({ state: 'ok', stats });
   } catch (e) {
     if (e.status === 401) { await invalidate(); return report({ state: 'auth', error: e }); }

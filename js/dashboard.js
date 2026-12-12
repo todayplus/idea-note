@@ -178,13 +178,14 @@ export function renderDashboard(root, notes, h) {
     const revisit = [...due.map((n) => ({ ...n, _due: true })), ...stale];
     const recent = [...notes].sort((a, b) => b.updated.localeCompare(a.updated));
 
-    const catCount = new Map(CATEGORIES.map((c) => [c, 0]));
+    const baseCats = h.categories || CATEGORIES;
+    const catCount = new Map(baseCats.map((c) => [c, 0]));
     const tagCount = new Map();
     for (const n of notes) {
       catCount.set(n.category, (catCount.get(n.category) || 0) + 1);
       for (const t of n.tags) tagCount.set(t, (tagCount.get(t) || 0) + 1);
     }
-    const cats = [...catCount].filter(([c, v]) => CATEGORIES.includes(c) || v > 0);
+    const cats = [...catCount].filter(([c, v]) => baseCats.includes(c) || v > 0);
     const tags = [...tagCount].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).slice(0, 8);
 
     root.innerHTML = `

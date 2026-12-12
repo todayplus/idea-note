@@ -25,6 +25,8 @@
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   /* 분류(정체성) 색: 특허·앱·사업·생활·기타 */
   --cat-1: #257de0; --cat-2: #f47230; --cat-3: #6a4ce2; --cat-4: #ee7fac; --cat-n: #9c9c9c;
+  /* 직접 추가한 분류(처음 4개) */
+  --cat-5: #00b894; --cat-6: #f2a600; --cat-7: #008a17; --cat-8: #ec4647;
   /* 상태 색: 씨앗·검토·진행·보류·완료 (항상 글자와 함께 표시) */
   --st-1: #00b894; --st-2: #f2a600; --st-3: #257de0; --st-4: #9c9c9c; --st-5: #008a17;
 }
@@ -39,6 +41,7 @@
     --focus-ring: rgba(51, 140, 237, 0.3); --series: #338ced; --hover-wash: rgba(51, 140, 237, 0.1);
     --shadow: none;
     --cat-1: #338ced; --cat-2: #e76624; --cat-3: #9887ef; --cat-4: #e24d8b; --cat-n: #7a7a7a;
+    --cat-5: #00a888; --cat-6: #d28e05; --cat-7: #0aac23; --cat-8: #eb6263;
     --st-1: #00a888; --st-2: #d28e05; --st-3: #338ced; --st-4: #7a7a7a; --st-5: #0aac23;
   }
 }
@@ -51,6 +54,7 @@
   --focus-ring: rgba(51, 140, 237, 0.3); --series: #338ced; --hover-wash: rgba(51, 140, 237, 0.1);
   --shadow: none;
   --cat-1: #338ced; --cat-2: #e76624; --cat-3: #9887ef; --cat-4: #e24d8b; --cat-n: #7a7a7a;
+  --cat-5: #00a888; --cat-6: #d28e05; --cat-7: #0aac23; --cat-8: #eb6263;
   --st-1: #00a888; --st-2: #d28e05; --st-3: #338ced; --st-4: #7a7a7a; --st-5: #0aac23;
 }
 
@@ -557,3 +561,15 @@ dialog::backdrop { background: rgba(10, 12, 16, 0.45); }
   .tabs a { padding: 6px 7px; }
   .bell { padding: 0 8px; }
 }
+
+/* ---------- 1.2 분류 추가 ---------- */
+.cat-add { display: inline-flex; align-items: center; gap: 4px; }
+.cat-add input { width: 150px; height: 34px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 9px; background: var(--surface); }
+.cat-manage { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.cat-chip { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 6px 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; }
+.cat-chip.fixed { padding-right: 10px; color: var(--ink-2); }
+.cat-chip .cat { font-size: 13px; color: var(--ink); }
+.cat-chip button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: var(--ink-3); cursor: pointer; font-size: 13px; line-height: 1; }
+.cat-chip button:hover { background: var(--surface-2); color: var(--danger); }
+.cat-new { display: flex; gap: 6px; }
+.cat-new input { flex: 1; max-width: 240px; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }

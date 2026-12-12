@@ -1,6 +1,6 @@
 // 오프라인 캐시 — 앱 화면 파일만 저장한다(구글 로그인·드라이브 요청은 건드리지 않음).
 // VERSION은 extension/build.py가 js/config.js의 APP_VERSION에 맞춰 바꿔 준다.
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const CACHE = `idea-note-${VERSION}`;
 const ASSETS = [
   './',
@@ -10,6 +10,7 @@ const ASSETS = [
   './js/app.js',
   './js/attach.js',
   './js/auth.js',
+  './js/categories.js',
   './js/config.js',
   './js/dashboard.js',
   './js/db.js',
