@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>아이디어노트</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header class="hd">
+  <img src="icons/icon-32.png" alt="" width="22" height="22">
+  <b>빠른 메모</b>
+  <button id="conn" class="conn" type="button"><i></i><span>…</span></button>
+</header>
+
+<form id="f" autocomplete="off">
+  <input id="title" placeholder="제목 (비우면 첫 줄)" maxlength="200" aria-label="제목">
+  <textarea id="body" rows="6" placeholder="떠오른 아이디어를 적어 두세요" aria-label="내용"></textarea>
+  <div class="row">
+    <select id="category" aria-label="분류"></select>
+    <input id="tags" placeholder="태그 (쉼표로 구분)" aria-label="태그">
+  </div>
+  <label id="attachRow" class="attach" hidden>
+    <input type="checkbox" id="attach" checked>
+    <span>이 페이지 링크 첨부 · <em id="pageTitle"></em></span>
+  </label>
+  <div class="row end">
+    <span id="msg" class="msg" aria-live="polite"></span>
+    <button type="submit" class="primary">저장 <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button>
+  </div>
+</form>
+
+<section class="recent">
+  <h2>최근 아이디어</h2>
+  <ul id="recent"></ul>
+</section>
+
+<footer class="ft">
+  <button id="open" type="button">전체 화면으로 열기</button>
+  <button id="panel" type="button" hidden>옆 패널로 열기</button>
+</footer>
+<script type="module" src="popup.js"></script>
+</body>
+</html>
