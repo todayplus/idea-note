@@ -4,6 +4,7 @@ import { syncNow } from './js/syncer.js';
 import { db } from './js/db.js';
 import { createNote, storable } from './js/note.js';
 import { kv, bus } from './js/env.js';
+import { dateStr, dueNotes } from './js/review.js';
 
 const MENUS = [
   { id: 'save-selection', title: '선택한 글을 아이디어로 저장', contexts: ['selection'] },
@@ -19,8 +20,32 @@ function setup() {
 }
 
 chrome.runtime.onInstalled.addListener(setup);
-chrome.runtime.onStartup.addListener(() => { setup(); sync(); });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'sync') sync(); });
+chrome.runtime.onStartup.addListener(() => { setup(); sync().then(checkReviews); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'sync') sync().then(checkReviews); });
+
+// 재검토 날짜가 된 아이디어가 있으면 하루 한 번 알림
+async function checkReviews() {
+  const today = dateStr();
+  if ((await kv.get('reviewNotifiedOn')) === today) return;
+  const due = dueNotes((await db.all()).filter((n) => !n.deleted), today);
+  if (!due.length) return;
+  await kv.set('reviewNotifiedOn', today);
+  const names = due.slice(0, 3).map((n) => n.title || '제목 없음').join(', ') + (due.length > 3 ? ` 외 ${due.length - 3}개` : '');
+  chrome.notifications.create(`review:${due.length === 1 ? due[0].id : ''}`, {
+    type: 'basic',
+    iconUrl: 'icons/icon-128.png',
+    title: `아이디어노트 · 오늘 다시 볼 아이디어 ${due.length}개`,
+    message: names,
+    priority: 1,
+  });
+}
+
+chrome.notifications?.onClicked.addListener((id) => {
+  if (!id.startsWith('review:')) return;
+  const noteId = id.slice(7);
+  chrome.tabs.create({ url: chrome.runtime.getURL('app.html') + (noteId ? `#/note/${encodeURIComponent(noteId)}` : '#/review') });
+  chrome.notifications.clear(id);
+});
 
 const STATUS_TEXT = {
   ok: '드라이브와 동기화됨',

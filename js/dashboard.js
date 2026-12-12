@@ -2,6 +2,8 @@
 
 import { CATEGORIES, STATUSES, STALE_DAYS } from './config.js';
 import { esc, relTime, daysSince } from './ui.js';
+import { hasScores, totalScore } from './note.js';
+import { dateStr, dueNotes, upcomingNotes, fmtReview } from './review.js';
 
 const OPEN_STATUSES = STATUSES.filter((s) => s !== '완료' && s !== '보류');
 const PER_COLUMN = 6;
@@ -108,12 +110,50 @@ function hbars(rows, kind) {
     </button></li>`).join('')}</ul>`;
 }
 
+// 우선순위 2×2: 세로 = 가치(특허성·시장성 평균), 가로 = 실현성. 3점 이상이면 '높음'
+const QUADS = [
+  { key: 'big', title: '크게 준비', desc: '가치는 높지만 실현이 어려움 — 단계를 나눠 준비', test: (v, f) => v >= 3 && f < 3 },
+  { key: 'go', title: '바로 추진', desc: '가치도 높고 실현도 쉬움', test: (v, f) => v >= 3 && f >= 3 },
+  { key: 'later', title: '보류 후보', desc: '가치·실현성 모두 낮음', test: (v, f) => v < 3 && f < 3 },
+  { key: 'quick', title: '가볍게 시도', desc: '가치는 낮지만 쉽게 해 볼 수 있음', test: (v, f) => v < 3 && f >= 3 },
+];
+
+function matrix(notes) {
+  const scored = notes.filter(hasScores);
+  const unscored = notes.length - scored.length;
+  const more = unscored
+    ? `<p class="unscored">점수를 매기지 않은 아이디어 ${unscored}개 · <button type="button" data-filter-status="!unscored">목록 보기</button></p>` : '';
+  if (!scored.length) {
+    return `<p class="muted small empty">아이디어 편집 화면의 <b>평가</b>에서 특허성·시장성·실현성을 1~5점으로 매기면, 여기에서 네 칸으로 나눠 우선순위를 보여 줍니다.</p>${more}`;
+  }
+  const cell = (q) => {
+    const items = scored
+      .filter((n) => q.test((n.scores.patent + n.scores.market) / 2, n.scores.feasibility))
+      .sort((a, b) => totalScore(b) - totalScore(a) || b.updated.localeCompare(a.updated));
+    return `<div class="quad ${q.key}">
+      <div class="qh"><b>${q.title}</b><span class="qn">${items.length}개</span></div>
+      <p class="qd">${q.desc}</p>
+      <ul class="qlist">${items.slice(0, 5).map((n) => `
+        <li><button type="button" data-id="${esc(n.id)}" data-tip="특허성 ${n.scores.patent} · 시장성 ${n.scores.market} · 실현성 ${n.scores.feasibility}">
+          <span class="qt">${esc(n.title || '제목 없음')}</span><span class="qs">${n.scores.patent}·${n.scores.market}·${n.scores.feasibility}</span>
+        </button></li>`).join('')}</ul>
+      ${items.length > 5 ? `<p class="qmore">+${items.length - 5}개 더</p>` : ''}
+    </div>`;
+  };
+  return `<div class="matrix-wrap">
+      <div class="axis-y">가치(특허성·시장성 평균) →</div>
+      <div class="matrix">${QUADS.map(cell).join('')}</div>
+      <div class="axis-x">실현성 →</div>
+    </div>
+    <p class="muted small">숫자는 특허성·시장성·실현성 점수입니다. 칸 안에서는 합계가 높은 순입니다.</p>${more}`;
+}
+
 function miniList(arr, empty, now, showAge = false) {
   if (!arr.length) return `<p class="muted small empty">${empty}</p>`;
   return `<ul class="mini">${arr.slice(0, 6).map((n) => `
     <li><button type="button" data-id="${esc(n.id)}">
       <span class="mt">${esc(n.title || '제목 없음')}</span>
-      <span class="mm">${catTag(n.category)}<span>${esc(n.status)}</span><span>${showAge ? `${daysSince(n.updated, now)}일째 그대로` : relTime(n.updated, now)}</span></span>
+      <span class="mm">${catTag(n.category)}<span>${esc(n.status)}</span><span${n._due ? ' class="due-tag"' : ''}>${n._due ? `재검토 ${fmtReview(n.review)}` : showAge ? `${daysSince(n.updated, now)}일째 그대로` : relTime(n.updated, now)}</span></span>
     </button></li>`).join('')}</ul>`;
 }
 
@@ -128,9 +168,14 @@ export function renderDashboard(root, notes, h) {
     const diff = thisWeek - lastWeek;
     const doing = notes.filter((n) => n.status === '진행').length;
     const done = notes.filter((n) => n.status === '완료').length;
+    const today = dateStr();
+    const due = dueNotes(notes, today);
+    const upcoming = upcomingNotes(notes, today);
+    const dueIds = new Set(due.map((n) => n.id));
     const stale = notes
-      .filter((n) => OPEN_STATUSES.includes(n.status) && daysSince(n.updated, now) >= STALE_DAYS)
+      .filter((n) => !dueIds.has(n.id) && OPEN_STATUSES.includes(n.status) && daysSince(n.updated, now) >= STALE_DAYS)
       .sort((a, b) => a.updated.localeCompare(b.updated));
+    const revisit = [...due.map((n) => ({ ...n, _due: true })), ...stale];
     const recent = [...notes].sort((a, b) => b.updated.localeCompare(a.updated));
 
     const catCount = new Map(CATEGORIES.map((c) => [c, 0]));
@@ -148,12 +193,17 @@ export function renderDashboard(root, notes, h) {
         ${tile('전체 아이디어', notes.length, `완료 ${done}개`)}
         ${tile('이번 주 새 아이디어', thisWeek, diff === 0 ? '지난주와 같음' : `지난주보다 ${Math.abs(diff)}개 ${diff > 0 ? '많음' : '적음'}`)}
         ${tile('진행 중', doing, `검토 ${notes.filter((n) => n.status === '검토').length}개 · 보류 ${notes.filter((n) => n.status === '보류').length}개`)}
-        ${tile('다시 볼 아이디어', stale.length, `${STALE_DAYS}일 넘게 그대로`)}
+        ${tile('재검토할 아이디어', due.length, `예정 ${upcoming.length}개 · ${STALE_DAYS}일 넘게 그대로 ${stale.length}개`)}
       </div>
 
       <section class="card">
         <header class="card-head"><h2>상태별 보드</h2><p class="muted small">카드를 다른 칸으로 끌어 놓으면 상태가 바뀝니다</p></header>
         ${board(notes, now)}
+      </section>
+
+      <section class="card">
+        <header class="card-head"><h2>우선순위 2×2</h2><p class="muted small">점수를 매긴 아이디어를 가치와 실현성으로 나눴습니다</p></header>
+        ${matrix(notes)}
       </section>
 
       <div class="grid2">
@@ -173,8 +223,9 @@ export function renderDashboard(root, notes, h) {
           ${hbars(tags, 'tag')}
         </section>
         <section class="card">
-          <header class="card-head"><h2>다시 볼 아이디어</h2><p class="muted small">완료·보류 전인데 ${STALE_DAYS}일 넘게 손대지 않은 것</p></header>
-          ${miniList(stale, '오래 묵힌 아이디어가 없습니다.', now, true)}
+          <header class="card-head"><h2>다시 볼 아이디어</h2><p class="muted small">재검토 날짜가 됐거나, 완료·보류 전인데 ${STALE_DAYS}일 넘게 손대지 않은 것</p></header>
+          ${miniList(revisit, '지금 다시 볼 아이디어가 없습니다.', now, true)}
+          ${due.length ? `<p class="unscored"><button type="button" data-filter-status="!review">재검토할 것만 목록으로 보기</button></p>` : ''}
         </section>
         <section class="card">
           <header class="card-head"><h2>최근 수정</h2></header>

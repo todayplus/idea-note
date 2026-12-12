@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { createSyncEngine } from '../js/sync.js';
 import { createNote, toMarkdown, fromMarkdown, fileName, normalize } from '../js/note.js';
 import { renderMarkdown } from '../js/markdown.js';
+import { extractLinks, linkGraph, renameLinks } from '../js/links.js';
+import { addMonths, addDays, isDue, calendarUrl, fmtReview } from '../js/review.js';
+import { kiprisUrl, ideaBrief } from '../js/explain.js';
+import { attachmentFile, totalScore } from '../js/note.js';
 import { createDrive, DriveError } from '../js/drive.js';
 
 // ---------- 가짜 드라이브 ----------
@@ -164,7 +168,7 @@ await test('B에서 고친 내용이 A로 온다(제목이 바뀌면 파일 이�
 });
 await test('변경이 없으면 아무것도 주고받지 않는다', async () => {
   const s = await A.sync();
-  assert.deepEqual(s, { pulled: 0, pushed: 0, removed: 0, conflicts: 0 });
+  assert.deepEqual(s, { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0 });
 });
 await test('PC에서 메모장으로 고친 파일도 반영된다(수정 시각은 드라이브 기준)', async () => {
   const a = await A.store.get(idX);
@@ -258,6 +262,122 @@ await test('401이면 DriveError(401), 토큰이 없으면 요청하지 않는�
   const d2 = createDrive(async () => null, async () => { called = true; });
   await assert.rejects(d2.listFolder('F'), (e) => e.status === 401);
   assert.equal(called, false);
+});
+
+await test('첨부 올리기: 5MB 이하는 multipart 한 번, 큰 파일은 이어올리기(Location 주소로 PUT)', async () => {
+  const seen = [];
+  const fakeFetch = async (url, init) => {
+    seen.push({ url, init });
+    if (String(url).includes('uploadType=resumable')) return new Response('', { status: 200, headers: { Location: 'https://upload.example/session1' } });
+    return new Response(JSON.stringify({ id: 'B1', name: 'x', modifiedTime: 't' }), { status: 200 });
+  };
+  const d = createDrive(async () => 'TOKEN', fakeFetch);
+  const small = new Blob([new Uint8Array(10)], { type: 'image/png' });
+  assert.equal((await d.uploadFile('P', 'a.png', small, 'image/png', { noteId: 'n' })).id, 'B1');
+  const body = await seen[0].init.body.text();
+  assert.ok(body.includes('"parents":["P"]') && body.includes('Content-Type: image/png'));
+  const big = new Blob([new Uint8Array(6 * 1024 * 1024)], { type: 'application/pdf' });
+  await d.uploadFile('P', 'b.pdf', big, 'application/pdf');
+  assert.equal(seen[1].init.headers['X-Upload-Content-Length'], String(big.size));
+  assert.equal(seen[2].url, 'https://upload.example/session1');
+  assert.equal(seen[2].init.method, 'PUT');
+  assert.equal(seen[2].init.body.size, big.size);
+});
+
+console.log('추가 기능(1.1)');
+await test('점수·재검토일·특허 양식(여러 줄)·첨부가 .md에 저장되고 다시 읽힌다', async () => {
+  const n = createNote({
+    title: '흡입 모듈', body: '본문',
+    scores: { patent: 4, market: 3, feasibility: 5 }, review: '2027-01-15',
+    patent: { problem: '첫 줄\n\n  들여쓴 둘째 줄\n---', solution: '한 줄 구성', effect: '', keywords: ['항균', '흡입'] },
+    attachments: [{ id: 'a1b2c3d4', name: '스케치.png', file: '첨부/x_y_스케치.png', mime: 'image/png', size: 1234, fileId: 'F9' }],
+  });
+  const md = toMarkdown(n);
+  assert.ok(md.includes('patent_problem: |-\n  첫 줄\n\n    들여쓴 둘째 줄\n  ---'));
+  const p = normalize(fromMarkdown(md));
+  assert.deepEqual(p.scores, { patent: 4, market: 3, feasibility: 5 });
+  assert.equal(p.review, '2027-01-15');
+  assert.equal(p.patent.problem, '첫 줄\n\n  들여쓴 둘째 줄\n---');
+  assert.equal(p.patent.solution, '한 줄 구성');
+  assert.deepEqual(p.patent.keywords, ['항균', '흡입']);
+  assert.equal(p.attachments[0].fileId, 'F9');
+  assert.equal(p.body, '본문');
+  assert.equal(totalScore(p), 12);
+});
+await test('추가 필드가 비어 있으면 .md에 적지 않는다', async () => {
+  const md = toMarkdown(createNote({ title: 't' }));
+  for (const k of ['scores:', 'review:', 'patent_', 'attachments:']) assert.ok(!md.includes(k), k);
+});
+await test('첨부 파일 이름은 윈도우에서 쓸 수 있게 바꾼다', async () => {
+  assert.equal(attachmentFile('nabc123456', 'a00001234', '내 사진 (1)?.jpg'), '첨부/123456_1234_내_사진__1__.jpg');
+});
+await test('[[제목]] 연결: 추출, 별칭, 들어오는 연결, 없는 제목', async () => {
+  assert.deepEqual(extractLinks('a [[흡입 모듈]] b [[필터|필터 교체]] [[흡입 모듈]]'), ['흡입 모듈', '필터']);
+  const A = { id: 'A', title: '흡입 모듈', body: '[[필터]]와 [[없는 것]]', updated: '1' };
+  const B = { id: 'B', title: '필터', body: '[[흡입  모듈]] 참고', updated: '1' };
+  const g = linkGraph([A, B]);
+  assert.deepEqual([...g.out.get('A')], ['B']);
+  assert.deepEqual([...g.in.get('A')], ['B']);
+  assert.deepEqual(g.missing.get('A'), ['없는 것']);
+  assert.equal(g.edges.length, 2);
+});
+await test('제목을 바꾸면 [[옛 제목]]도 바뀐다(별칭 유지)', async () => {
+  assert.equal(renameLinks('x [[필터]] y [[필터|교체]] [[필터링]]', '필터', '필터 카트리지'),
+    'x [[필터 카트리지]] y [[필터 카트리지|교체]] [[필터링]]');
+});
+await test('재검토 날짜 계산과 캘린더 주소', async () => {
+  assert.equal(addMonths(1, new Date(2027, 0, 31)), '2027-02-28');
+  assert.equal(addDays(7, new Date(2026, 11, 28)), '2027-01-04');
+  assert.ok(isDue({ review: '2026-12-12' }, '2026-12-12'));
+  assert.ok(!isDue({ review: '2026-12-13' }, '2026-12-12'));
+  assert.equal(fmtReview('2026-12-10', '2026-12-12'), '12. 10.(목) · 2일 지남');
+  const u = new URL(calendarUrl({ id: 'n1', title: '필터', review: '2027-01-15' }, 'https://todayplus.github.io/idea-note/'));
+  assert.equal(u.searchParams.get('dates'), '20270115/20270116');
+  assert.ok(u.searchParams.get('details').includes('#/note/n1'));
+});
+await test('KIPRIS 검색식과 아이디어 설명서', async () => {
+  const u = new URL(kiprisUrl(['항균 필터', '흡입']));
+  assert.equal(u.searchParams.get('expression'), '항균*필터*흡입');
+  assert.equal(u.searchParams.get('queryText'), '항균 필터 흡입');
+  assert.equal(new URL(kiprisUrl(['(필터+마스크)', '흡입'])).searchParams.get('expression'), '(필터+마스크)*흡입');
+  const md = ideaBrief(normalize({ id: 'n1', title: '흡입 모듈', body: '메모', patent: { problem: '과제', keywords: ['a'] }, scores: { patent: 4 } }), [{ title: '필터' }]);
+  for (const t of ['# 아이디어 설명서 — 흡입 모듈', '## 2. 해결하려는 과제\n\n과제', '## 7. 관련 아이디어', '- 필터', '특허성 4']) assert.ok(md.includes(t), t);
+});
+await test('첨부는 아이디어보다 먼저 올라가고, .md에 드라이브 파일 ID가 적힌다', async () => {
+  const drive2 = fakeDrive();
+  const uploaded = [];
+  const store = memStore();
+  const kv = memKv();
+  const attachments = {
+    async upload(note) {
+      const ids = {};
+      for (const a of note.attachments) if (!a.fileId) { ids[a.id] = 'BIN-' + a.id; uploaded.push(a.id); }
+      return ids;
+    },
+  };
+  const engine = createSyncEngine({ store, drive: drive2, kv, folderName: '아이디어노트', attachments });
+  const n = createNote({ title: '첨부 있음', attachments: [{ id: 'att1', name: 'a.png', mime: 'image/png', size: 1 }] });
+  await store.put(n);
+  await engine.run();
+  assert.deepEqual(uploaded, ['att1']);
+  const saved = await store.get(n.id);
+  assert.equal(saved.attachments[0].fileId, 'BIN-att1');
+  const file = [...drive2.files.values()].find((f) => f.name.startsWith('첨부 있음_'));
+  assert.ok(file.content.includes('"fileId":"BIN-att1"'));
+  await engine.run();
+  assert.deepEqual(uploaded, ['att1'], '두 번 올리지 않음');
+});
+await test('지운 첨부 파일은 대기열에 있다가 드라이브 휴지통으로 간다', async () => {
+  const drive2 = fakeDrive();
+  const D = device(drive2);
+  await D.store.put(createNote({ title: 'x' }));
+  await D.sync();
+  const f = await drive2.create(await D.kv.get('folderId'), 'pic.png', 'bin', {});
+  await D.kv.set('trashQueue', [f.id, 'gone-already']);
+  const s = await D.sync();
+  assert.equal(s.trashed, 2);
+  assert.ok(drive2.files.get(f.id).trashed);
+  assert.deepEqual(await D.kv.get('trashQueue'), []);
 });
 
 console.log(`\n모두 통과: ${passed}개`);

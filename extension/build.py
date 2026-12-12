@@ -55,7 +55,7 @@ def manifest(target):
             'default_icon': {'16': ICONS[16], '32': ICONS[32], '48': ICONS[48]},
         },
         'background': {'service_worker': 'background.js', 'type': 'module'},
-        'permissions': ['identity', 'storage', 'contextMenus', 'activeTab', 'alarms'],
+        'permissions': ['identity', 'storage', 'contextMenus', 'activeTab', 'alarms', 'notifications'],
         'host_permissions': ['https://www.googleapis.com/*', 'https://oauth2.googleapis.com/*'],
         'commands': {
             '_execute_action': {'suggested_key': {'default': 'Alt+Shift+M'}, 'description': '빠른 메모 열기'},

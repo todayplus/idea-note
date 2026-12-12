@@ -7,7 +7,11 @@
 //  4. 드라이브에서 지운 파일은 기기에서도 지운다. 단, 기기에서 아직 안 올린 수정이 있으면 새 파일로 다시 올린다.
 //  5. 폴더가 통째로 사라지면 기기의 아이디어를 새 폴더에 모두 다시 올린다(지우지 않는다).
 //
+//  6. 첨부 파일은 아이디어를 올리기 직전에 먼저 올려, .md에 드라이브 파일 ID가 함께 적히게 한다.
+//  7. 지운 첨부·아이디어의 첨부 파일은 'trashQueue'에 모아 두었다가 드라이브 휴지통으로 옮긴다.
+//
 // store: { all, get, put, putMany, remove }   drive: js/drive.js   kv: { get, set }
+// attachments: { upload(note, folderId) → { 첨부ID: 드라이브파일ID } } (선택)
 
 import { fromMarkdown, toMarkdown, fileName, newId, normalize, titleFromFileName } from './note.js';
 
@@ -44,7 +48,7 @@ export function noteFromRemote(text, r, base) {
   return n;
 }
 
-export function createSyncEngine({ store, drive, kv, folderName, lock = (fn) => fn() }) {
+export function createSyncEngine({ store, drive, kv, folderName, attachments = null, lock = (fn) => fn() }) {
   async function ensureFolder() {
     const known = await kv.get('folderId');
     if (known) {
@@ -60,7 +64,14 @@ export function createSyncEngine({ store, drive, kv, folderName, lock = (fn) => 
     return { id: f.id, reset: !!known && known !== f.id };
   }
 
+  const withIds = (list, ids) => (list || []).map((a) => (ids[a.id] && !a.fileId ? { ...a, fileId: ids[a.id] } : a));
+
   async function push(n, folderId) {
+    let ids = {};
+    if (attachments && (n.attachments || []).some((a) => !a.fileId)) {
+      ids = await attachments.upload(n, folderId);
+      n = { ...n, attachments: withIds(n.attachments, ids) };
+    }
     const content = toMarkdown(n);
     const name = fileName(n);
     let res = null;
@@ -72,11 +83,25 @@ export function createSyncEngine({ store, drive, kv, folderName, lock = (fn) => 
     if (!cur) return;
     // 올리는 사이에 또 고쳤으면(rev가 바뀜) 다음 동기화에서 다시 올린다.
     const changedMeanwhile = (cur.rev || 0) !== (n.rev || 0);
-    await store.put({ ...cur, fileId: res.id, remoteModified: res.modifiedTime, dirty: changedMeanwhile });
+    await store.put({
+      ...cur, fileId: res.id, remoteModified: res.modifiedTime, dirty: changedMeanwhile,
+      attachments: withIds(cur.attachments, ids),
+    });
+  }
+
+  async function flushTrash() {
+    const queue = (await kv.get('trashQueue')) || [];
+    if (!queue.length) return 0;
+    const left = [];
+    for (const id of queue) {
+      try { await drive.trash(id); } catch (e) { if (e.status !== 404) left.push(id); }
+    }
+    await kv.set('trashQueue', left);
+    return queue.length - left.length;
   }
 
   async function once() {
-    const stats = { pulled: 0, pushed: 0, removed: 0, conflicts: 0 };
+    const stats = { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0 };
     const folder = await ensureFolder();
 
     if (folder.reset) {
@@ -133,7 +158,8 @@ export function createSyncEngine({ store, drive, kv, folderName, lock = (fn) => 
       }
     }
 
-    // 3) 기기 → 드라이브: 삭제, 새로 쓰기, 고친 것
+    // 3) 기기 → 드라이브: 지운 첨부, 삭제, 새로 쓰기, 고친 것
+    stats.trashed = await flushTrash();
     local = await store.all();
     for (const n of local) {
       if (n.deleted) {
@@ -149,7 +175,7 @@ export function createSyncEngine({ store, drive, kv, folderName, lock = (fn) => 
       if (r && newer(r.modifiedTime, n.remoteModified)) {
         // 양쪽에서 고침: 내 쪽은 사본으로 남기고, 원본은 드라이브 내용으로
         const copy = normalize({
-          ...n, id: newId(), title: `${n.title || '제목 없음'} (충돌 사본)`,
+          ...n, id: newId(), title: `${n.title || '제목 없음'} (충돌 사본)`, attachments: n.attachments,
           fileId: null, remoteModified: null, dirty: true, deleted: false, rev: 1,
         });
         await store.put(copy);
@@ -171,7 +197,7 @@ export function createSyncEngine({ store, drive, kv, folderName, lock = (fn) => 
   function run() {
     if (running) { again = true; return running; }
     running = (async () => {
-      const total = { pulled: 0, pushed: 0, removed: 0, conflicts: 0 };
+      const total = { pulled: 0, pushed: 0, removed: 0, conflicts: 0, trashed: 0 };
       try {
         do {
           again = false;

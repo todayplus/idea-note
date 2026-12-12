@@ -6,6 +6,7 @@ import { db } from './js/db.js';
 import { createNote, normalizeTags, storable } from './js/note.js';
 import { relTime } from './js/ui.js';
 import { getClientId } from './js/auth.js';
+import { dueNotes } from './js/review.js';
 
 const $ = (s) => document.querySelector(s);
 let tab = null;
@@ -45,7 +46,12 @@ async function renderConn(status) {
 }
 
 async function renderRecent() {
-  const list = (await db.all()).filter((n) => !n.deleted).sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 5);
+  const all = (await db.all()).filter((n) => !n.deleted);
+  const due = dueNotes(all);
+  const row = $('#dueRow');
+  row.hidden = !due.length;
+  row.textContent = `🔔 오늘 다시 볼 아이디어 ${due.length}개 — 보기`;
+  const list = all.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 5);
   const ul = $('#recent');
   ul.replaceChildren();
   if (!list.length) {
@@ -151,6 +157,7 @@ async function init() {
   });
   for (const id of ['title', 'body', 'tags', 'category']) $('#' + id).addEventListener('input', saveDraft);
   $('#open').addEventListener('click', () => openApp());
+  $('#dueRow').addEventListener('click', () => openApp('#/review'));
   $('#panel').addEventListener('click', () => {
     // 사용자 클릭 안에서 바로 열어야 한다(중간에 await 금지).
     chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});

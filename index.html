@@ -19,8 +19,10 @@
   <nav class="tabs" aria-label="화면">
     <a href="#/dashboard" data-view="dashboard">대시보드</a>
     <a href="#/notes" data-view="notes">아이디어</a>
+    <a href="#/graph" data-view="graph">연결</a>
   </nav>
   <div class="top-actions">
+    <a id="reviewBell" class="bell" href="#/review" hidden title="재검토할 아이디어"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg><span></span></a>
     <button id="syncPill" class="pill idle" type="button"><i class="dot" aria-hidden="true"></i><span>…</span></button>
     <button id="newBtn" class="btn primary new-btn" type="button" title="새 아이디어 (Alt+N)"><span aria-hidden="true">＋</span><span class="lbl"> 새 아이디어</span></button>
     <button id="settingsBtn" class="icon-btn" type="button" title="설정" aria-label="설정">
@@ -43,6 +45,8 @@
           <option value="updated">최근 수정순</option>
           <option value="created">최근 작성순</option>
           <option value="title">제목순</option>
+          <option value="score">점수 높은순</option>
+          <option value="review">재검토일순</option>
         </select>
       </div>
       <div id="listCount" class="count"></div>
@@ -66,21 +70,108 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z"/></svg>
           </button>
         </div>
-        <input id="eTitle" class="ed-title" placeholder="제목" maxlength="200" aria-label="제목">
-        <div class="ed-meta">
-          <input id="eTags" placeholder="태그 (쉼표로 구분)" aria-label="태그">
-          <input id="eSource" type="url" placeholder="출처 링크 (선택)" aria-label="출처 링크">
+
+        <div id="dueBanner" class="due-banner" hidden>
+          <span id="dueText"></span>
+          <span class="due-acts">
+            <button type="button" class="btn sm" data-review="7d">1주 뒤 다시</button>
+            <button type="button" class="btn sm" data-review="1m">1달 뒤 다시</button>
+            <button type="button" class="btn sm" data-review="clear">재검토 끝</button>
+          </span>
         </div>
+
+        <input id="eTitle" class="ed-title" placeholder="제목" maxlength="200" aria-label="제목">
+
+        <div class="props">
+          <div class="prop"><span class="pl">태그</span><input id="eTags" placeholder="쉼표로 구분" aria-label="태그"></div>
+          <div class="prop"><span class="pl">출처</span><input id="eSource" type="url" placeholder="https://… (선택)" aria-label="출처 링크"></div>
+          <div class="prop prop-wide"><span class="pl">평가</span><div id="eScores" class="scores" role="group" aria-label="평가 점수"></div></div>
+          <div class="prop prop-wide"><span class="pl">재검토</span>
+            <div class="review-row">
+              <input id="eReview" type="date" aria-label="재검토 날짜">
+              <button type="button" class="chip-btn" data-review="7d">+1주</button>
+              <button type="button" class="chip-btn" data-review="1m">+1달</button>
+              <button type="button" class="chip-btn" data-review="3m">+3달</button>
+              <button type="button" class="chip-btn" data-review="clear" id="reviewClear">지우기</button>
+              <a id="calLink" class="cal-link" target="_blank" rel="noopener noreferrer" hidden>구글 캘린더에 추가 ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <details id="patentBox" class="patent">
+          <summary><b>특허 아이디어 양식</b> <span class="muted small">해결 과제 · 핵심 구성 · 효과 · 키워드</span></summary>
+          <div class="patent-body">
+            <label class="field">해결하려는 과제<textarea id="pProblem" rows="3" placeholder="기존 기술의 문제, 불편한 점"></textarea></label>
+            <label class="field">핵심 구성<textarea id="pSolution" rows="4" placeholder="무엇을 어떻게 연결·배치·처리하는지"></textarea></label>
+            <label class="field">기대 효과<textarea id="pEffect" rows="3" placeholder="구성 때문에 생기는 효과"></textarea></label>
+            <label class="field">검색 키워드<input id="pKeywords" placeholder="쉼표로 구분 — 예: 항균 필터, 흡입 모듈, (마스크+호흡기)"></label>
+            <div class="row">
+              <a id="kiprisLink" class="btn" target="_blank" rel="noopener noreferrer">KIPRIS 검색 ↗</a>
+              <a id="gpLink" class="btn" target="_blank" rel="noopener noreferrer">구글 특허 ↗</a>
+              <span class="sp"></span>
+              <button type="button" class="btn" data-brief="md">설명서 받기(.md)</button>
+              <button type="button" class="btn" data-brief="copy">설명서 복사</button>
+              <button type="button" class="btn" data-brief="print">인쇄·PDF</button>
+            </div>
+            <p class="muted small">키워드는 모두 포함(AND)으로 검색합니다. <code>+</code>는 '또는', 괄호로 묶을 수 있습니다. 설명서는 검토의견서·선행기술조사 자료로 그대로 넘기기 좋게 항목을 맞춰 둡니다.</p>
+          </div>
+        </details>
+
         <div class="ed-tabs">
           <button type="button" data-mode="write" class="on">쓰기</button>
           <button type="button" data-mode="preview">미리보기</button>
-          <a id="sourceLink" target="_blank" rel="noopener noreferrer" hidden>출처 열기 ↗</a>
+          <span class="ed-tools">
+            <button type="button" class="tool" id="dictBtn" title="말로 받아쓰기" hidden>
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg><span>받아쓰기</span></button>
+            <button type="button" class="tool" id="recBtn" title="음성 녹음을 첨부" hidden>
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg><span>녹음</span></button>
+            <button type="button" class="tool" id="sketchBtn" title="손으로 그려서 첨부">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25Zm17.7-10.2a1 1 0 0 0 0-1.42l-2.33-2.33a1 1 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg><span>스케치</span></button>
+            <label class="tool" title="사진·PDF·음성 파일 첨부">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5H9v9a3 3 0 0 0 6 0V5a4.5 4.5 0 0 0-9 0v11.5a6 6 0 0 0 12 0v-10h-1.5Z"/></svg><span>첨부</span>
+              <input id="fileInput" type="file" multiple accept="image/*,application/pdf,audio/*" hidden>
+            </label>
+          </span>
         </div>
-        <textarea id="eBody" class="ed-body" aria-label="내용" placeholder="내용을 적어 주세요. 마크다운을 쓸 수 있어요:&#10;# 제목   - 목록   - [ ] 할 일   **굵게**   [링크](https://…)"></textarea>
+        <div class="body-wrap">
+          <textarea id="eBody" class="ed-body" aria-label="내용" placeholder="내용을 적어 주세요. 마크다운을 쓸 수 있어요:&#10;# 제목   - 목록   - [ ] 할 일   **굵게**   [링크](https://…)&#10;다른 아이디어와 연결하려면 [[ 를 입력하세요."></textarea>
+          <ul id="linkSuggest" class="suggest" role="listbox" hidden></ul>
+        </div>
         <div id="ePreview" class="md" hidden></div>
+        <div id="dictBar" class="dict-bar" hidden><i class="rec-dot"></i><span id="dictText">듣는 중…</span><button type="button" class="btn sm" id="dictStop">멈추기</button></div>
+
+        <section id="attachBox" class="ed-section" hidden>
+          <h3>첨부 <span id="attachCount" class="muted"></span></h3>
+          <ul id="attachList" class="attach-list"></ul>
+        </section>
+        <section id="linksBox" class="ed-section" hidden>
+          <h3>연결된 아이디어</h3>
+          <div id="linksList" class="links-list"></div>
+        </section>
         <div id="edFoot" class="ed-foot"></div>
       </form>
     </article>
+  </section>
+
+  <section id="view-graph" class="view graph-view" aria-label="연결 지도" hidden>
+    <div class="graph-bar">
+      <h2>연결 지도</h2>
+      <span id="graphInfo" class="muted small"></span>
+      <label class="chk small"><input type="checkbox" id="graphAll"> 연결 없는 아이디어도 보기</label>
+      <span id="graphLegend" class="legend"></span>
+      <span class="sp"></span>
+      <button type="button" class="icon-btn" id="gZoomOut" aria-label="축소">−</button>
+      <button type="button" class="icon-btn" id="gZoomIn" aria-label="확대">＋</button>
+      <button type="button" class="btn sm" id="gFit">전체 보기</button>
+    </div>
+    <div class="graph-wrap">
+      <svg id="graphSvg" role="img" aria-label="아이디어 연결 지도"></svg>
+      <div id="graphEmpty" class="graph-empty" hidden>
+        <p><b>아직 연결된 아이디어가 없습니다.</b></p>
+        <p class="muted">본문에 <code>[[다른 아이디어 제목]]</code>을 쓰면 두 아이디어가 이어지고, 여기에 지도로 그려집니다.</p>
+      </div>
+    </div>
+    <p class="muted small graph-help">점을 누르면 아이디어가 열립니다 · 점을 끌어 옮기고, 빈 곳을 끌거나 휠로 지도를 움직입니다 · 화살표는 [[연결]]을 적은 쪽에서 받는 쪽으로 향합니다.</p>
   </section>
 </main>
 
@@ -107,6 +198,13 @@
       <h3>PC 연동</h3>
       <p class="small">PC에 <a href="https://www.google.com/drive/download/" target="_blank" rel="noopener noreferrer">데스크톱용 Google Drive</a>를 설치하면 탐색기에서 <code>내 드라이브\아이디어노트</code> 폴더가 그대로 보입니다(보통 G: 드라이브). 메모장·옵시디언으로 고친 내용도 앱에 반영됩니다.</p>
       <p class="muted small">새 아이디어는 앱이나 확장앱에서 만들어 주세요. PC에서 새로 만든 파일은 앱의 권한 밖이라 앱에 보이지 않습니다.</p>
+    </section>
+
+    <section>
+      <h3>재검토 알림</h3>
+      <p id="sNotify" class="small"></p>
+      <div class="row"><button type="button" id="sNotifyBtn" class="btn">브라우저 알림 켜기</button></div>
+      <p class="muted small">정해 둔 재검토 날짜가 되면 앱을 열 때 알려 줍니다. 확장앱을 설치해 두면 브라우저만 켜져 있어도 하루 한 번 알림이 뜹니다. 구글 캘린더에 넣으려면 아이디어의 '구글 캘린더에 추가'를 누르세요.</p>
     </section>
 
     <section>
@@ -139,6 +237,32 @@
 
     <footer id="sVersion" class="muted small"></footer>
   </form>
+</dialog>
+
+<dialog id="sketchDlg" class="sketch-dlg" aria-label="스케치">
+  <div class="sk-bar">
+    <span class="sk-group" role="group" aria-label="색">
+      <button type="button" class="sw" data-color="#191919" style="--sw:#191919" aria-label="검정"></button>
+      <button type="button" class="sw" data-color="#1b64be" style="--sw:#1b64be" aria-label="파랑"></button>
+      <button type="button" class="sw" data-color="#dc3c3d" style="--sw:#dc3c3d" aria-label="빨강"></button>
+    </span>
+    <span class="sk-group" role="group" aria-label="굵기">
+      <button type="button" class="chip-btn" data-size="4">가늘게</button>
+      <button type="button" class="chip-btn" data-size="10">굵게</button>
+    </span>
+    <button type="button" class="chip-btn" data-tool="erase">지우개</button>
+    <button type="button" class="chip-btn" data-tool="undo">되돌리기</button>
+    <button type="button" class="chip-btn" data-tool="clear">모두 지우기</button>
+    <span class="sp"></span>
+    <button type="button" class="btn" data-tool="cancel">취소</button>
+    <button type="button" class="btn primary" data-tool="save">첨부로 저장</button>
+  </div>
+  <canvas class="sk-canvas"></canvas>
+</dialog>
+
+<dialog id="viewerDlg" class="viewer-dlg" aria-label="첨부 보기">
+  <form method="dialog" class="viewer-head"><span id="viewerName"></span><button class="icon-btn" value="close" aria-label="닫기">✕</button></form>
+  <div id="viewerBody" class="viewer-body"></div>
 </dialog>
 
 <div id="tip" class="tip" role="tooltip" hidden></div>

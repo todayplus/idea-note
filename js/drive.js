@@ -59,9 +59,9 @@ export function createDrive(getToken, fetchImpl = (...a) => globalThis.fetch(...
     },
 
     // 이름이 같은 폴더가 있으면(이 앱이 만든 것만 보임) 가장 오래된 것을 쓰고, 없으면 만든다.
-    async findOrCreateFolder(name) {
+    async findOrCreateFolder(name, parentId = null) {
       const p = new URLSearchParams({
-        q: `name='${qs(name)}' and mimeType='${FOLDER_MIME}' and trashed=false`,
+        q: `name='${qs(name)}' and mimeType='${FOLDER_MIME}' and trashed=false${parentId ? ` and '${qs(parentId)}' in parents` : ''}`,
         fields: 'files(id,name,createdTime)',
         orderBy: 'createdTime',
         spaces: 'drive',
@@ -71,9 +71,43 @@ export function createDrive(getToken, fetchImpl = (...a) => globalThis.fetch(...
       const res = await call(`${API}/files?fields=id,name`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-        body: JSON.stringify({ name, mimeType: FOLDER_MIME }),
+        body: JSON.stringify(parentId ? { name, mimeType: FOLDER_MIME, parents: [parentId] } : { name, mimeType: FOLDER_MIME }),
       });
       return res.json();
+    },
+
+    // 첨부 파일(사진·PDF·녹음) 올리기: 5MB 이하는 한 번에, 큰 파일은 이어올리기 방식
+    async uploadFile(parentId, name, blob, mime, appProperties = {}) {
+      const meta = { name, parents: [parentId], mimeType: mime, appProperties };
+      if (blob.size <= 5 * 1024 * 1024) {
+        const b = 'idea' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        const body = new Blob([
+          `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${mime}\r\n\r\n`,
+          blob,
+          `\r\n--${b}--`,
+        ]);
+        const res = await call(`${UPLOAD}?uploadType=multipart&fields=${FIELDS}`, {
+          method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body,
+        });
+        return res.json();
+      }
+      const init = await call(`${UPLOAD}?uploadType=resumable&fields=${FIELDS}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': mime,
+          'X-Upload-Content-Length': String(blob.size),
+        },
+        body: JSON.stringify(meta),
+      });
+      const loc = init.headers.get('Location');
+      if (!loc) throw new DriveError(0, '큰 파일을 올리지 못했습니다');
+      const res = await call(loc, { method: 'PUT', headers: { 'Content-Type': mime }, body: blob });
+      return res.json();
+    },
+
+    async downloadBlob(id) {
+      return (await call(`${API}/files/${encodeURIComponent(id)}?alt=media`)).blob();
     },
 
     // 폴더 안 .md 파일 목록(내용 없이 이름·수정 시각만)

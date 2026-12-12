@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "아이디어노트",
   "short_name": "아이디어노트",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "떠오른 아이디어를 바로 적어 구글 드라이브에 .md 파일로 저장합니다. 선택한 글·링크·페이지를 우클릭으로 저장하고 대시보드로 관리하세요.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2T3tmhXKhzRkx5hL6TtdkHYAjiDAuvkHgTubw8/uXkKplT2su0yKCyLruUQ2yqE+HkhfhHN9k37/Is6yKt7zqBFG8FGVo0Ly2t4LbKPBSLvj7eUm8zlkYzsLyhv8CVis5WBfL6RwBigAi8bOYSBEiIxFUrgyQ378kUdtl/Oy/TxXzPv+bbsQpT2YV87fMpbOtC1IO77gA+g7UWIjTU5gdN1QCjStvMMQvialMaRcQyOrk2X8GnCgzaILCi8DrC4TfsheYhXYN3rytltNzjbaYSHpFGY2xynGJFy2DODR78pg814+WuWp31HxNTSwbLMhb+rkGhWsYrqCSyrgnkG2nQIDAQAB",
   "icons": {
@@ -30,6 +30,7 @@
     "contextMenus",
     "activeTab",
     "alarms",
+    "notifications",
     "sidePanel"
   ],
   "host_permissions": [

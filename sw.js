@@ -1,6 +1,6 @@
 // 오프라인 캐시 — 앱 화면 파일만 저장한다(구글 로그인·드라이브 요청은 건드리지 않음).
 // VERSION은 extension/build.py가 js/config.js의 APP_VERSION에 맞춰 바꿔 준다.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = `idea-note-${VERSION}`;
 const ASSETS = [
   './',
@@ -8,14 +8,20 @@ const ASSETS = [
   './app.webmanifest',
   './css/style.css',
   './js/app.js',
+  './js/attach.js',
   './js/auth.js',
   './js/config.js',
   './js/dashboard.js',
   './js/db.js',
   './js/drive.js',
   './js/env.js',
+  './js/explain.js',
+  './js/graph.js',
+  './js/links.js',
   './js/markdown.js',
+  './js/media.js',
   './js/note.js',
+  './js/review.js',
   './js/sync.js',
   './js/syncer.js',
   './js/ui.js',
@@ -60,6 +66,19 @@ self.addEventListener('fetch', (e) => {
         return res;
       }).catch(() => hit);
       return hit || net;
+    }),
+  );
+});
+
+// 재검토 알림을 누르면 앱을 연다(이미 열려 있으면 그 창으로)
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = e.notification.data?.url || new URL('./#/review', self.location).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const win = list.find((c) => c.url.startsWith(new URL('./', self.location).href));
+      if (win) { win.navigate(url).catch(() => {}); return win.focus(); }
+      return self.clients.openWindow(url);
     }),
   );
 });
