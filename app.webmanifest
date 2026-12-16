@@ -2,7 +2,7 @@
   "name": "아이디어노트",
   "short_name": "아이디어노트",
   "description": "떠오른 아이디어를 적고, 구글 드라이브에 저장하고, 대시보드로 관리합니다.",
-  "id": "./",
+  "id": "/idea-note/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
